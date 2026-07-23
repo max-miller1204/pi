@@ -1,3 +1,5 @@
+import type { WorkerLaunchPolicy } from "./ipc/protocol.ts";
+
 export type InstanceStatus = "starting" | "online" | "stopping" | "stopped" | "error";
 
 export interface MachineRecord {
@@ -22,4 +24,5 @@ export interface InstanceRecord {
 	sessionId?: string;
 	sessionFile?: string;
 	radiusPiId?: string;
+	appliedPolicy?: WorkerLaunchPolicy;
 }

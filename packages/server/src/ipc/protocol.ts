@@ -7,12 +7,26 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { InstanceStatus } from "../types.ts";
 
+export type WorkerRole = "implementation" | "review" | "repair";
+
+export interface WorkerLaunchPolicy {
+	version: 1;
+	role: WorkerRole;
+	tools: string[];
+	resourceDiscovery: "disabled";
+}
+
+export interface CapabilitiesRequest {
+	type: "capabilities";
+}
+
 export interface SpawnRequest {
 	type: "spawn";
 	cwd: string;
 	label?: string;
 	provider?: string;
 	model?: string;
+	launchPolicy?: WorkerLaunchPolicy;
 }
 
 export interface ListRequest {
@@ -41,6 +55,7 @@ export interface RpcStreamRequest {
 }
 
 export interface RequestMap {
+	capabilities: CapabilitiesRequest;
 	spawn: SpawnRequest;
 	list: ListRequest;
 	stop: StopRequest;
@@ -59,11 +74,19 @@ export interface InstanceSummary {
 	sessionId?: string;
 	sessionFile?: string;
 	radiusPiId?: string;
+	appliedPolicy?: WorkerLaunchPolicy;
 }
 
 export interface ResponseBase {
 	ok: boolean;
 	error?: string;
+}
+
+export interface CapabilitiesResponse extends ResponseBase {
+	type: "capabilities_result";
+	capabilities: {
+		workerLaunchPolicyVersions: number[];
+	};
 }
 
 export interface SpawnResponse extends ResponseBase {
@@ -103,6 +126,7 @@ export interface ErrorResponse extends ResponseBase {
 }
 
 export interface ResponseMap {
+	capabilities: CapabilitiesResponse;
 	spawn: SpawnResponse;
 	list: ListResponse;
 	stop: StopResponse;
