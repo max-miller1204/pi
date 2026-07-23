@@ -15,6 +15,8 @@ server --help
 ## Worker launch policy
 
 The `server-compat` branch exposes capability negotiation for worker launch policy version 1.
+This is fork-only functionality consumed by pi-build-conductor and is not part of upstream Pi releases.
+It is deliberately not recorded in this package's `CHANGELOG.md`, which tracks upstream Pi release history; this section is its documentation of record.
 Clients negotiate it over the IPC socket, not through the `server` CLI: `server.sock` inside `PI_SERVER_DIR`, defaulting to `<PI_CONFIG_DIR or ~/.pi>/server`.
 A spawn request can select the implementation, review, or repair role with its exact fixed built-in tool allowlist.
 Policy-controlled workers start with extension, skill, prompt-template, and context-file discovery disabled.
