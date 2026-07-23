@@ -7,6 +7,7 @@ import type {
 	RpcExtensionUIResponse,
 	RpcResponse,
 } from "@earendil-works/pi-coding-agent";
+import type { WorkerLaunchPolicy } from "./ipc/protocol.ts";
 import { radiusPresence } from "./radius.ts";
 import { createRpcProcessInstance, type RpcProcessInstance } from "./rpc-process.ts";
 import { getInstance, loadInstances, removeInstance, saveInstances, upsertInstance } from "./storage.ts";
@@ -60,7 +61,7 @@ function isGetStateSuccess(
 	return response.success === true && response.command === "get_state" && "data" in response;
 }
 
-export class OrchestratorSupervisor {
+export class ServerSupervisor {
 	private readonly liveInstances = new Map<string, LiveInstance>();
 
 	private setStatus(live: LiveInstance, status: InstanceStatus): void {
@@ -267,7 +268,11 @@ export class OrchestratorSupervisor {
 		return stored ? cloneInstance(stored) : undefined;
 	}
 
-	async spawnInstance(options: { cwd: string; label?: string }): Promise<InstanceRecord> {
+	async spawnInstance(options: {
+		cwd: string;
+		label?: string;
+		launchPolicy?: WorkerLaunchPolicy;
+	}): Promise<InstanceRecord> {
 		const now = new Date().toISOString();
 		const live: LiveInstance = {
 			record: {
@@ -277,6 +282,7 @@ export class OrchestratorSupervisor {
 				createdAt: now,
 				lastSeenAt: now,
 				label: options.label,
+				appliedPolicy: options.launchPolicy,
 			},
 			resources: {},
 			subscribers: new Set(),
@@ -285,7 +291,10 @@ export class OrchestratorSupervisor {
 		upsertInstance(live.record);
 
 		try {
-			const rpcProcess = createRpcProcessInstance({ cwd: options.cwd });
+			const rpcProcess = createRpcProcessInstance({
+				cwd: options.cwd,
+				launchPolicy: options.launchPolicy,
+			});
 			this.bindRpcProcess(live, rpcProcess);
 			await this.syncInstanceRecord(live);
 			const registeredRecord = await radiusPresence.registerPi(live.record);
@@ -339,7 +348,7 @@ export class OrchestratorSupervisor {
 	}
 }
 
-export const supervisor = new OrchestratorSupervisor();
+export const supervisor = new ServerSupervisor();
 
 radiusPresence.setCoordinator({
 	getLiveInstance(instanceId) {

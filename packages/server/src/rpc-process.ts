@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type {
 	AgentSessionEvent,
 	RpcCommand,
@@ -10,16 +10,43 @@ import type {
 	RpcResponse,
 } from "@earendil-works/pi-coding-agent";
 import { isBunBinary } from "./config.ts";
+import type { WorkerLaunchPolicy } from "./ipc/protocol.ts";
 
 interface PendingRequest {
 	resolve(response: RpcResponse): void;
 	reject(error: Error): void;
 }
 
-const require = createRequire(import.meta.url);
-
 function toError(error: unknown): Error {
 	return error instanceof Error ? error : new Error(String(error));
+}
+
+export function getRpcSpawnCommand(launchPolicy?: WorkerLaunchPolicy): {
+	command: string;
+	args: string[];
+} {
+	const policyArgs = launchPolicy
+		? [
+				"--tools",
+				launchPolicy.tools.join(","),
+				"--no-extensions",
+				"--no-skills",
+				"--no-prompt-templates",
+				"--no-context-files",
+			]
+		: [];
+	if (isBunBinary) {
+		return {
+			command: join(dirname(process.execPath), process.platform === "win32" ? "pi.exe" : "pi"),
+			args: ["--mode", "rpc", ...policyArgs],
+		};
+	}
+	// The `./rpc-entry` subpath export declares only an `import` condition, so it is invisible to
+	// `createRequire(...).resolve`. Resolution must stay on `import.meta.resolve`.
+	return {
+		command: process.execPath,
+		args: [fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent/rpc-entry")), ...policyArgs],
+	};
 }
 
 export class RpcProcessInstance {
@@ -34,8 +61,8 @@ export class RpcProcessInstance {
 	private readonly exitListeners = new Set<(error?: Error) => void>();
 	private uiRequestHandler: ((request: RpcExtensionUIRequest) => void) | undefined;
 
-	constructor(options: { cwd: string }) {
-		const rpcCommand = this.getSpawnCommand();
+	constructor(options: { cwd: string; launchPolicy?: WorkerLaunchPolicy }) {
+		const rpcCommand = getRpcSpawnCommand(options.launchPolicy);
 		this.process = spawn(rpcCommand.command, rpcCommand.args, {
 			cwd: options.cwd,
 			env: process.env,
@@ -45,19 +72,6 @@ export class RpcProcessInstance {
 			throw new Error("Failed to create RPC process stdio");
 		}
 		this.attachListeners();
-	}
-
-	private getSpawnCommand(): { command: string; args: string[] } {
-		if (isBunBinary) {
-			return {
-				command: join(dirname(process.execPath), process.platform === "win32" ? "pi.exe" : "pi"),
-				args: ["--mode", "rpc"],
-			};
-		}
-		return {
-			command: process.execPath,
-			args: [require.resolve("@earendil-works/pi-coding-agent/rpc-entry")],
-		};
 	}
 
 	private attachListeners(): void {
@@ -144,7 +158,7 @@ export class RpcProcessInstance {
 		if (this.exited) {
 			throw new Error(`RPC process is not running. Stderr: ${this.stderrBuffer}`);
 		}
-		const id = command.id ?? `orchestrator_${++this.nextRequestId}_${randomUUID()}`;
+		const id = command.id ?? `server_${++this.nextRequestId}_${randomUUID()}`;
 		const fullCommand = { ...command, id };
 		return new Promise<RpcResponse>((resolve, reject) => {
 			this.pendingRequests.set(id, { resolve, reject });
@@ -196,6 +210,9 @@ export class RpcProcessInstance {
 	}
 }
 
-export function createRpcProcessInstance(options: { cwd: string }): RpcProcessInstance {
+export function createRpcProcessInstance(options: {
+	cwd: string;
+	launchPolicy?: WorkerLaunchPolicy;
+}): RpcProcessInstance {
 	return new RpcProcessInstance(options);
 }
