@@ -41,6 +41,8 @@ export function getRpcSpawnCommand(launchPolicy?: WorkerLaunchPolicy): {
 			args: ["--mode", "rpc", ...policyArgs],
 		};
 	}
+	// The `./rpc-entry` subpath export declares only an `import` condition, so it is invisible to
+	// `createRequire(...).resolve`. Resolution must stay on `import.meta.resolve`.
 	return {
 		command: process.execPath,
 		args: [fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent/rpc-entry")), ...policyArgs],
