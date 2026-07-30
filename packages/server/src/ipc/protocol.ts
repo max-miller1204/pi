@@ -13,6 +13,13 @@ export interface WorkerLaunchPolicy {
 	version: 1;
 	role: WorkerRole;
 	tools: string[];
+	/**
+	 * Disables project and user extension discovery, skills, prompt templates, and context files
+	 * (AGENTS.md / CLAUDE.md). It does not suppress system prompt files: the coding agent still
+	 * discovers and injects SYSTEM.md and APPEND_SYSTEM.md from its global agent directory
+	 * (~/.pi/agent by default, or ~/.pi when configured there) and from a trusted project's .pi
+	 * directory.
+	 */
 	resourceDiscovery: "disabled";
 }
 
