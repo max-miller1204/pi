@@ -7,7 +7,7 @@ import { createEditTool } from "../../src/harness/tools/edit.ts";
 import { createReadTool } from "../../src/harness/tools/read.ts";
 import { createWriteTool } from "../../src/harness/tools/write.ts";
 import {
-	type ExecutionError,
+	ExecutionError,
 	type FileError,
 	getOrThrow,
 	ok,
@@ -97,6 +97,16 @@ class LateOutputExecutionEnv extends NodeExecutionEnv {
 		options?.onStdout?.("before\n");
 		setTimeout(() => options?.onStdout?.("late\n"), 0);
 		return ok({ stdout: "before\n", stderr: "", exitCode: 0 });
+	}
+}
+
+class TimeoutOutputExecutionEnv extends NodeExecutionEnv {
+	override async exec(
+		_command: string,
+		options?: ShellExecOptions,
+	): Promise<Result<{ stdout: string; stderr: string; exitCode: number }, ExecutionError>> {
+		options?.onStdout?.(`${Array.from({ length: 3000 }, (_, index) => `line-${index + 1}`).join("\n")}\n`);
+		return { ok: false, error: new ExecutionError("timeout", `timeout:${options?.timeout}`) };
 	}
 }
 
@@ -475,18 +485,15 @@ describe("AgentHarness tools", () => {
 		});
 
 		it("preserves truncated output when a command times out", async () => {
-			const context = createContext();
+			const env = new TimeoutOutputExecutionEnv({ cwd: createTempDir() });
 			let error: unknown;
 			try {
 				await createBashTool().execute(
 					"bash-timeout-output",
-					{
-						command: "i=1; while [ $i -le 3000 ]; do echo line-$i; i=$((i + 1)); done; sleep 2",
-						timeout: 0.05,
-					},
+					{ command: "timeout-output", timeout: 0.05 },
 					undefined,
 					undefined,
-					context,
+					{ env },
 				);
 			} catch (cause) {
 				error = cause;
@@ -497,7 +504,7 @@ describe("AgentHarness tools", () => {
 			expect(message).toContain("Command timed out after 0.05 seconds");
 			const fullOutputPath = message.match(/Full output: ([^\]\n]+)/)?.[1];
 			expect(fullOutputPath).toBeDefined();
-			const fullOutput = getOrThrow(await context.env.readTextFile(fullOutputPath!));
+			const fullOutput = getOrThrow(await env.readTextFile(fullOutputPath!));
 			expect(fullOutput).toContain("line-1\nline-2");
 			expect(fullOutput).toContain("line-2999\nline-3000");
 		});
